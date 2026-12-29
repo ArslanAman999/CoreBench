@@ -1,33 +1,61 @@
 # CoreBench
 
-**Project 5 · Parallel Matrix Multiplication Benchmark**  
-University of Central Punjab · CSCS3551 Operating Systems Lab
+CoreBench is a Linux benchmark for comparing how one program divides work among CPU cores. It uses the same two workloads throughout: multiply two square matrices and sort an array of integers with merge sort. A serial implementation provides the expected answers for the parallel versions.
 
-CoreBench will compare serial, multi-process and POSIX-thread implementations of two workloads on Linux: square matrix multiplication and merge sort. Each parallel version will run on the same input as the serial version and check every output element against the serial result.
+University of Central Punjab · CSCS3551 Operating Systems Lab · Project 5
 
-## Team responsibilities
+## Run the current tests
 
-| Member | Module | Work | Branch |
-| --- | --- | --- | --- |
-| Umer Iqbal | C · Benchmarking and affinity | Serial reference, CPU detection and pinning, command-line interface, timing and integration | `feature/benchmark` |
-| Arslan | A · Processes and IPC | Split work among child processes, collect result blocks through pipes and reap each child | `feature/process` |
-| Aliyan | B · Threads and synchronization | Split work among pthreads, protect the progress counter with a mutex and coordinate completion with semaphores | `feature/threads` |
+From the repository root, use a Linux terminal with GCC and Python 3. On Windows, you can open the repository in GitHub Codespaces and use its terminal.
 
-## Starting from this commit
+**Serial reference.** This check multiplies two known 2 × 2 matrices and sorts four signed integers, including a duplicate.
 
-Fork the private repository, clone your fork and create the branch listed for your module. The shared declarations are in `src/bench.h`. Use `process_run()` for Module A and `thread_run()` for Module B. Both receive the same job, worker count and CPU information.
+```bash
+gcc -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -O2 -pthread -Isrc \
+  tests/test_serial.c src/kernels.c src/common.c -o /tmp/corebench-serial
+/tmp/corebench-serial
+```
 
-Open pull requests against the original repository’s `main` branch. Include the command and result used to check each change. Each member will make at least five meaningful commits under their own GitHub account. Use a merge commit when integrating pull requests to preserve individual commits.
+Expected output: `PASS: known product and signed sort with duplicates`.
 
-## Planned benchmarks
+**Process workers.** The Python test builds its own C executable. It checks uneven row assignments, distinct child processes, cleanup after completion, and results large enough to exercise pipe transfers.
 
-- Multiply square matrices of sizes 200, 400 and 800.
-- Sort 5,000,000 integers with merge sort.
-- Compare 1, 2, 4 and N workers where supported. N is the number of CPUs available to the program.
-- Report elapsed time and speed-up relative to the serial version.
+```bash
+python3 tests/test_process.py
+```
 
-This initial commit establishes the shared interface. The team will use a generated reference implementation while developing and testing its modules, then add verified build and run instructions after integration.
+A successful run ends with `OK`.
 
-## Optional demo
+## How the work is divided
 
-Umer will add small terminal animations for matrix row blocks and merge sort. The performance measurements run without animation.
+For matrix multiplication, a worker computes a block of output rows. The serial kernel reads the second matrix in transposed form so its inner loop walks contiguous memory. In process mode, the parent forks children and receives their completed rows through pipes. Each child records the CPU it ran on. The parent collects the rows in their original positions and waits for every child.
+
+| Component | Available on `main` |
+| --- | --- |
+| [Serial kernels](src/kernels.c) | Matrix multiplication and merge sort |
+| [Linux CPU helpers](src/common.c) | CPU discovery, worker affinity and range partitioning |
+| [Process workers](src/process.c) | Matrix row computation and result collection through pipes |
+| [Tests](tests/) | Serial correctness, worker identity and process matrix checks |
+
+The remaining integration work includes process-based sorting, POSIX threads, the benchmark CLI and the results report. The planned thread implementation uses shared output buffers, a mutex for progress updates and semaphores for coordination.
+
+## Benchmark plan
+
+| Workload | Input | Comparison |
+| --- | --- | --- |
+| Matrix multiplication | Square matrices with sides of 200, 400 and 800 | Serial, processes and threads |
+| Merge sort | 5,000,000 integers | Serial, processes and threads |
+
+For each parallel workload, run with 1, 2, 4 and the number of CPUs available to the program where supported. Verify the output against the serial result, record elapsed time and calculate speedup as serial time divided by parallel time.
+
+Umer’s optional terminal demos will show completed matrix row blocks and the rounds of merging after each worker sorts its chunk. Benchmark timings use runs with animation disabled.
+
+## Team and contributions
+
+| Member | Responsibility | Branch |
+| --- | --- | --- |
+| Umer Iqbal | Serial reference, CPU affinity, CLI, benchmarks, integration and optional animations | `feature/benchmark` |
+| Arslan | Child processes, pipes, result collection and worker cleanup | `feature/process` |
+| Aliyan | POSIX threads, shared progress and semaphore synchronization | `feature/threads` |
+
+Team members work on their assigned branches and open pull requests against the original repository’s `main`. Include the test command and observed result in each pull request. Each member makes at least five meaningful commits under their own account. Use a merge commit to preserve that history.
