@@ -30,7 +30,7 @@ static int child_work(const Job *job, int workers, int id, const Cpus *cpus,
     Trace trace = {0};
     if (pin_worker(cpus, id, &trace)) return -1;
     Range r = partition(job->n, workers, id);
-    size_t width = job->n;
+    size_t width = job->task == MATRIX ? job->n : 1;
     kernel(job, r);
     if (transfer(fd, &trace, sizeof trace, 1) ||
         transfer(fd, job->out + r.lo * width, (r.hi - r.lo) * width * sizeof(int), 1))
@@ -38,7 +38,6 @@ static int child_work(const Job *job, int workers, int id, const Cpus *cpus,
     return close_fd(fd);
 }
 int process_run(const Job *job, int workers, const Cpus *cpus, Trace *trace) {
-    if (job->task != MATRIX) { errno = EINVAL; return -1; }
     int *readers = allocate(workers, sizeof *readers);
     pid_t *pids = allocate(workers, sizeof *pids);
     int started = 0, failed = 0;
@@ -59,7 +58,7 @@ int process_run(const Job *job, int workers, const Cpus *cpus, Trace *trace) {
         readers[i] = ends[0]; pids[i] = pid; ++started;
         if (close_fd(ends[1])) { failed = 1; break; }
     }
-    size_t width = job->n;
+    size_t width = job->task == MATRIX ? job->n : 1;
     for (int i = 0; i < started; ++i) {
         Range r = partition(job->n, workers, i);
         if (transfer(readers[i], &trace[i], sizeof trace[i], 0) ||
@@ -79,5 +78,6 @@ int process_run(const Job *job, int workers, const Cpus *cpus, Trace *trace) {
         }
     }
     free(pids); free(readers);
+    if (!failed) finish_sort(job, workers);
     return failed ? -1 : 0;
 }
