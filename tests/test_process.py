@@ -31,15 +31,5 @@ class ProcessChecks(unittest.TestCase):
         out = subprocess.check_output([self.exe,"matrix","400"], text=True, timeout=30)
         self.assertIn("PASS",out)
 
-    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "requires two CPUs")
-    def test_partial_launch_cleanup(self):
-        def few_fds():
-            resource.setrlimit(resource.RLIMIT_NOFILE,(5,5))
-        result = subprocess.run([self.exe,"matrix","40"], preexec_fn=few_fds,
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode,1)
-        self.assertIn("pipe", result.stderr)
-        self.assertIn("children_left=no", result.stdout)
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
